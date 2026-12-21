@@ -7,3 +7,4 @@ coverage/
 .terraform/
 *.tfstate*
 .DS_Store
+deploy/ansible/collections/

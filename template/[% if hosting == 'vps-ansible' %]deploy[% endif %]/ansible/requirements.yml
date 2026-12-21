@@ -1,0 +1,6 @@
+# Collections the playbook uses, pinned. run-ansible.sh installs them into ./collections.
+collections:
+  - name: community.general
+    version: 12.5.0
+  - name: ansible.posix
+    version: 2.1.0

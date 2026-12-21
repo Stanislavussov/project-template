@@ -15,9 +15,13 @@ for p in "${profiles[@]}"; do
   ( cd "$out" && git init -q && mise trust -q . && mise install -q node pnpm \
     && mise exec -- pnpm install --silent && mise exec -- pnpm check >/dev/null && echo "checks ok" )
   if [[ -f "$out/deploy/Dockerfile.api" ]]; then
-    docker build -q -f "$out/deploy/Dockerfile.api" -t "tpl-$name:test" "$out" >/dev/null && echo "image ok"
-    (cd "$out/deploy/ansible" && ansible-playbook site.yml --syntax-check >/dev/null) && echo "ansible ok"
+    docker build -q -f "$out/deploy/Dockerfile.api" -t "tpl-$name:test" "$out" >/dev/null || { echo "image FAILED"; exit 1; }
+    echo "image ok"
+    mise exec -C "$out" -- sh -c 'cd deploy/ansible && ansible-galaxy collection install -r requirements.yml -p ./collections >/dev/null \
+      && ansible-playbook site.yml --syntax-check 2>&1' | { ! grep -E "WARNING|ERROR"; } || { echo "ansible FAILED"; exit 1; }
+    echo "ansible ok"
   fi
-  docker run --rm -v "$out:/repo" -w /repo rhysd/actionlint:1.7.7 && echo "workflows ok"
+  docker run --rm -v "$out:/repo" -w /repo rhysd/actionlint:1.7.7 || { echo "workflows FAILED"; exit 1; }
+  echo "workflows ok"
 done
 echo "All profiles passed"

@@ -87,8 +87,9 @@ jobs:
           while IFS= read -r line; do
             case "$line" in ''|'#'*) continue ;; esac
             k="${line%%=*}"; v="${line#*=}"
-            if [[ "$v" == op://* ]]; then v="${!k}"; fi
-            [[ -n "$v" ]] || { echo "::error::$k has no value"; exit 1; }
+            # Single brackets: double ones are this template's variable markers.
+            case "$v" in op://*) v="${!k}" ;; esac
+            [ -n "$v" ] || { echo "::error::$k has no value"; exit 1; }
             printf '%s=%s\n' "$k" "$v"
           done < deploy/env.production > env.out
           printf 'API_IMAGE=%s\nSITE_ADDRESS=%s\n' "$API_IMAGE" "$SITE_ADDRESS" >> env.out

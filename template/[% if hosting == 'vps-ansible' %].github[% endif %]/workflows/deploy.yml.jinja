@@ -58,8 +58,11 @@ jobs:
       CHECK_URL: "[% if domain %]https://[[ domain ]]/[% else %]http://SERVER/[% endif %]"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # env.production holds op:// references and plain config values; only the references go to 1Password.
       - name: Runtime keys must be listed
-        run: test -s deploy/env.production || { echo "::error::deploy/env.production is missing (onboard.py apply writes it)"; exit 1; }
+        run: |
+          test -s deploy/env.production || { echo "::error::deploy/env.production is missing (onboard.py apply writes it)"; exit 1; }
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=op://' deploy/env.production > "$RUNNER_TEMP/refs.env" || true
 
       # After checkout, in the job that needs them: nothing installed earlier sees the values.
       - name: Load secrets from 1Password
@@ -69,7 +72,7 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          OP_ENV_FILE: deploy/env.production
+          OP_ENV_FILE: ${{ runner.temp }}/refs.env
           VPS_HOST: op://Production-[[ project_name ]]/[[ slug ]]/VPS_HOST
           DEPLOY_SSH_USER: op://Production-[[ project_name ]]/[[ slug ]]/DEPLOY_SSH_USER
           DEPLOY_SSH_PRIVATE_KEY: op://Production-[[ project_name ]]/[[ slug ]]/DEPLOY_SSH_PRIVATE_KEY
@@ -81,9 +84,13 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           umask 077
-          grep -oE '^[A-Za-z_][A-Za-z0-9_]*' deploy/env.production | while read -r k; do
-            printf '%s=%s\n' "$k" "${!k}"
-          done > env.out
+          while IFS= read -r line; do
+            case "$line" in ''|'#'*) continue ;; esac
+            k="${line%%=*}"; v="${line#*=}"
+            if [[ "$v" == op://* ]]; then v="${!k}"; fi
+            [[ -n "$v" ]] || { echo "::error::$k has no value"; exit 1; }
+            printf '%s=%s\n' "$k" "$v"
+          done < deploy/env.production > env.out
           printf 'API_IMAGE=%s\nSITE_ADDRESS=%s\n' "$API_IMAGE" "$SITE_ADDRESS" >> env.out
 
       - name: Ship and start

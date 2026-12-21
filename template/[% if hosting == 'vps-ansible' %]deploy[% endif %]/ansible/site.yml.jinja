@@ -1,0 +1,69 @@
+---
+# Prepares an Ubuntu host. The app itself arrives with the deploy workflow.
+- name: Prepare the server
+  hosts: app
+  become: true
+  vars:
+    deploy_user: deploy
+    app_dir: /opt/[[ slug ]]
+    deploy_public_key: "{{ lookup('file', lookup('env', 'DEPLOY_PUBLIC_KEY_FILE')) }}"
+  tasks:
+    - name: Base packages
+      ansible.builtin.apt:
+        name: [ufw, fail2ban, ca-certificates, curl, unattended-upgrades]
+        update_cache: true
+
+    - name: Firewall allows SSH, HTTP and HTTPS only
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop: ["{{ ansible_port | default(22) }}", "80", "443"]
+
+    - name: Firewall denies the rest
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+
+    # sshd takes the first value it reads, and cloud images ship a drop-in that
+    # enables passwords; a 00- file is read before it.
+    - name: SSH keys only
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-hardening.conf
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitEmptyPasswords no
+          MaxAuthTries 3
+      notify: Restart ssh
+
+    - name: Docker from the distribution
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2]
+
+    - name: Deploy user, in the docker group, without sudo
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        shell: /bin/bash
+        groups: docker
+        append: true
+
+    - name: CI key for the deploy user
+      ansible.posix.authorized_key:
+        user: "{{ deploy_user }}"
+        key: "{{ deploy_public_key }}"
+
+    - name: App directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: "{{ deploy_user }}"
+        mode: "0750"
+
+  handlers:
+    - name: Restart ssh
+      ansible.builtin.service:
+        name: ssh
+        state: restarted

@@ -1,0 +1,16 @@
+# Deployment and secrets
+
+- Keys: 1Password vault `Local-Mac`, item `[[ slug ]]` for local runs; vault `Production-[[ project_name ]]`
+  for production. `secrets.manifest.json` lists the names; `psec doctor` checks everything.
+- `deploy/env.production` lists what the server's `.env` holds, as `op://` references. Commit it; it holds
+  no values. A new runtime key: add the field in 1Password, a line here, and the name to the manifest.
+- The deploy reads 1Password with one read-only token in the GitHub environment `production`, which admits
+  `[[ deploy_branch ]]` only. Tokens live 89 days: `psec rotate --apply`.
+[% if hosting == 'vps-ansible' %]
+- Images go to GitHub GHCR. The deploy copies `deploy/compose.yml`, `deploy/Caddyfile` and the `.env` to
+  `/opt/[[ slug ]]`, pulls, starts, makes one request, and rolls back to the previous image if it fails.
+- Caddy terminates HTTPS and renews certificates by itself. With no domain it serves plain HTTP on port 80.
+- Host provisioning: `op run --env-file=.env.prod -- pnpm ansible`. Point DNS at the server first.
+  `.env.prod` gives `VPS_HOST`, `VPS_USER` (root for the first run), `VPS_SSH_KEY` (path to your key) and
+  `DEPLOY_PUBLIC_KEY_FILE` (the `.pub` of the CI key).
+[% endif %]

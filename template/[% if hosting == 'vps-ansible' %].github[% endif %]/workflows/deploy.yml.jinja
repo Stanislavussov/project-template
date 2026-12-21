@@ -1,0 +1,115 @@
+name: Deploy
+
+on:
+  push:
+    branches: [[[ deploy_branch ]]]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/Dockerfile.api
+          push: true
+          tags: ${{ steps.name.outputs.image }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=min,scope=api
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    env:
+      APP_DIR: /opt/[[ slug ]]
+      API_IMAGE: ${{ needs.image.outputs.image }}
+      SITE_ADDRESS: "[[ domain or ':80' ]]"
+      CHECK_URL: "[% if domain %]https://[[ domain ]]/[% else %]http://SERVER/[% endif %]"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Runtime keys must be listed
+        run: test -s deploy/env.production || { echo "::error::deploy/env.production is missing (onboard.py apply writes it)"; exit 1; }
+
+      # After checkout, in the job that needs them: nothing installed earlier sees the values.
+      - name: Load secrets from 1Password
+        uses: 1Password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5.0.2
+        with:
+          version: 2.44.0
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          OP_ENV_FILE: deploy/env.production
+          VPS_HOST: op://Production-[[ project_name ]]/[[ slug ]]/VPS_HOST
+          DEPLOY_SSH_USER: op://Production-[[ project_name ]]/[[ slug ]]/DEPLOY_SSH_USER
+          DEPLOY_SSH_PRIVATE_KEY: op://Production-[[ project_name ]]/[[ slug ]]/DEPLOY_SSH_PRIVATE_KEY
+          VPS_SSH_KNOWN_HOSTS: op://Production-[[ project_name ]]/[[ slug ]]/VPS_SSH_KNOWN_HOSTS
+
+      - name: Prepare SSH and the env file
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          umask 077
+          grep -oE '^[A-Za-z_][A-Za-z0-9_]*' deploy/env.production | while read -r k; do
+            printf '%s=%s\n' "$k" "${!k}"
+          done > env.out
+          printf 'API_IMAGE=%s\nSITE_ADDRESS=%s\n' "$API_IMAGE" "$SITE_ADDRESS" >> env.out
+
+      - name: Ship and start
+        run: |
+          T="$DEPLOY_SSH_USER@$VPS_HOST"; S="ssh -i ~/.ssh/deploy -o BatchMode=yes"
+          scp -i ~/.ssh/deploy -o BatchMode=yes deploy/compose.yml deploy/Caddyfile "$T:$APP_DIR/"
+          scp -i ~/.ssh/deploy -o BatchMode=yes env.out "$T:$APP_DIR/.env.next"
+          # The job token lets the server pull the private image; it expires with this job.
+          echo "${{ secrets.GITHUB_TOKEN }}" | $S "$T" "docker login ghcr.io -u ${{ github.actor }} --password-stdin >/dev/null"
+          $S "$T" "set -e; cd $APP_DIR
+            [ -f .env ] && cp .env .env.previous
+            mv .env.next .env && chmod 600 .env
+            docker compose pull --quiet && docker compose up -d --remove-orphans
+            docker logout ghcr.io >/dev/null; docker image prune -f >/dev/null"
+
+      # One request, not a healthcheck: nothing polls the app after this.
+      - name: Check once, roll back on failure
+        run: |
+          url="${CHECK_URL/SERVER/$VPS_HOST}"
+          if curl -fsS -o /dev/null --retry 12 --retry-delay 5 --retry-all-errors "$url"; then
+            echo "Live: $url"; exit 0
+          fi
+          echo "::error::$url did not answer; restoring the previous release"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "$DEPLOY_SSH_USER@$VPS_HOST" \
+            "cd $APP_DIR && [ -f .env.previous ] && mv .env.previous .env && docker compose up -d --remove-orphans"
+          exit 1
+
+      - if: always()
+        run: rm -f ~/.ssh/deploy env.out

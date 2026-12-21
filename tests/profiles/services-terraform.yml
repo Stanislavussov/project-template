@@ -1,0 +1,4 @@
+project_name: "DemoCloud"
+owner: "example"
+hosting: "cloud-terraform"
+architecture: "services"

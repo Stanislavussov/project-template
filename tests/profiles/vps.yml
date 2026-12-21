@@ -1,0 +1,4 @@
+project_name: "DemoVps"
+owner: "example"
+hosting: "vps-ansible"
+domain: "demo.example.com"

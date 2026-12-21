@@ -1,0 +1,10 @@
+import { systemClock } from "@[[ slug ]]/adapter-system";
+import type { Clock } from "@[[ slug ]]/core";
+
+export interface Container {
+  clock: Clock;
+}
+
+export function createContainer(): Container {
+  return { clock: systemClock };
+}

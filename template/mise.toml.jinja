@@ -1,0 +1,8 @@
+# The only place tool versions are set: your Mac (`mise install`), CI (jdx/mise-action)
+# and the Docker image read them from here. `pnpm check` fails when they drift.
+[tools]
+node = "26.1.0"
+pnpm = "10.14.0"
+[% if hosting == 'vps-ansible' %]"pipx:ansible-core" = "2.20.4"
+[% endif %][% if hosting == 'cloud-terraform' %]terraform = "1.12.2"
+[% endif %]

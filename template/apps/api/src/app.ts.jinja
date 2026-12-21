@@ -1,0 +1,14 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { describeStatus } from "@[[ slug ]]/core";
+import type { Container } from "./container.js";
+
+export function createHandler(container: Container) {
+  return (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method === "GET" && req.url === "/") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(describeStatus("[[ slug ]]-api", container.clock)));
+      return;
+    }
+    res.writeHead(404).end();
+  };
+}

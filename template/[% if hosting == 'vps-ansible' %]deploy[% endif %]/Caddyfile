@@ -1,0 +1,5 @@
+# SITE_ADDRESS is the domain (automatic HTTPS) or ":80" while there is none.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy api:3000
+}

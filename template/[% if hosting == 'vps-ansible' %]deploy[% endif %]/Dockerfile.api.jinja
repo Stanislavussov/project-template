@@ -1,0 +1,15 @@
+# Build the whole workspace once, then keep only the api and its production deps.
+FROM node:26.1.0-alpine AS build
+WORKDIR /src
+COPY . .
+# pnpm at the version mise.toml sets (scripts/check-versions.mjs keeps the node tag in step).
+RUN npm install -g --silent "pnpm@$(sed -n 's/^pnpm *= *"\(.*\)"/\1/p' mise.toml)" && pnpm install --frozen-lockfile && pnpm -r --filter @[[ slug ]]/api... run build \
+  && pnpm --filter @[[ slug ]]/api deploy --prod --legacy /out
+
+FROM node:26.1.0-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out .
+USER node
+EXPOSE 3000
+CMD ["node", "dist/main.js"]

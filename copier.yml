@@ -1,0 +1,48 @@
+# Rendered by `uvx copier copy`. new-project's onboard.py writes the answers
+# (`onboard.py copier-data`), so Copier asks nothing. GitHub's ${{ }} clashes
+# with Jinja, so this template uses [[ ]] and [% %].
+_subdirectory: template
+_templates_suffix: .jinja
+_answers_file: .copier-answers.yml
+_envops:
+  block_start_string: "[%"
+  block_end_string: "%]"
+  variable_start_string: "[["
+  variable_end_string: "]]"
+  keep_trailing_newline: true
+# Project code is the project's own after the first render: updates never touch it.
+_skip_if_exists:
+  - README.md
+  - "packages/core/src/**"
+  - "packages/adapters/**/src/**"
+  - "apps/**/src/**"
+
+project_name:
+  type: str
+  help: CamelCase name
+  validator: "[% if not (project_name | regex_search('^[A-Z][A-Za-z0-9]+$')) %]CamelCase, letters and digits[% endif %]"
+slug:
+  type: str
+  default: "[[ project_name | lower ]]"
+  when: false
+owner:
+  type: str
+  help: GitHub owner
+visibility:
+  type: str
+  choices: [private, public]
+  default: private
+hosting:
+  type: str
+  choices: [vps-ansible, cloud-terraform, paas]
+  default: vps-ansible
+domain:
+  type: str
+  default: ""
+deploy_branch:
+  type: str
+  default: main
+architecture:
+  type: str
+  choices: [modular-monolith, services]
+  default: modular-monolith

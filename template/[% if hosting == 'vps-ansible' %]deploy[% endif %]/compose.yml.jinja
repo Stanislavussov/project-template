@@ -1,0 +1,24 @@
+# No healthcheck on purpose (AGENTS.md rule 6): the deploy checks once.
+name: [[ slug ]]
+
+services:
+  api:
+    image: ${API_IMAGE}
+    env_file: .env
+    restart: unless-stopped
+    expose: ["3000"]
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

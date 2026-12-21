@@ -1,0 +1,19 @@
+# Architecture
+
+```
+apps/<app>/src/container.ts   composition root: picks adapters, builds services
+apps/<app>/src/main.ts        entry point: reads config, starts the app
+packages/core/src/ports/      interfaces for everything outside the process
+packages/core/src/modules/    rules and use cases; depend on ports only
+packages/adapters/<name>/     one external system each; implements ports; imports only core
+```
+
+Direction is enforced by `.dependency-cruiser.cjs`: core imports nothing of ours, adapters import only core,
+apps do not import each other. A new provider is a new adapter plus wiring, never a copy of a rule.
+[% if architecture == 'services' %]
+## Services
+
+Each service is an app with its own image, keys and deploy. Services share code only through packages,
+and talk through an explicit contract (HTTP or a queue), never through each other's database.
+Add the second service only when the first one works end to end.
+[% endif %]

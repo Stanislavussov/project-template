@@ -1,0 +1,23 @@
+# [[ project_name ]]: rules for agents and people
+
+Hard rules. The detail lives in `@docs/agents/`; read the file a rule points at before working there.
+
+1. **Quality gate after every change:** `pnpm check` (build, lint, dependency rules, knip, tests). Fix every
+   failure before moving on.
+2. **No `any`, no `@ts-ignore`, no `@ts-expect-error`.** Fix the type.
+3. **Ports and adapters** (`@docs/agents/architecture.md`). Rules that decide money, access or state live
+   once in `packages/core`. Every external system sits behind a port in `packages/core/src/ports` and an
+   adapter in `packages/adapters/*`. Apps wire them in their composition root (`src/container.ts`).
+   Build the smallest port the current use needs.
+4. **Spec first.** Write the behaviour, derive tests, then implement. A change that needs no new test names
+   the test or check that already covers it.
+5. **Secrets** live in 1Password only (`@docs/agents/deployment.md`). Env files hold `op://` references;
+   run with `op run --env-file=.env -- <command>`. Never print, commit or paste a value. Use the
+   `project-secrets` skill for any key change.
+6. **No polling for health.** No Docker healthchecks, uptime pings or keep-alive timers: they cost compute
+   and keep sleeping databases awake. The deploy checks once after it starts the containers.
+7. **Tool versions** are set in `mise.toml` only (`mise install`). `pnpm lint:versions` checks the files
+   that must repeat them.
+8. **Comments carry the why**, not the what.
+9. **Production** is changed only by merging to `[[ deploy_branch ]]`. Provisioning
+   (`pnpm ansible`, `terraform apply`) runs only on an explicit request for that exact action.

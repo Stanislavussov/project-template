@@ -1,0 +1,28 @@
+{
+  "name": "[[ slug ]]",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.14.0",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "dev": "pnpm -r --filter @[[ slug ]]/api... --filter '!@[[ slug ]]/api' run build && pnpm --filter @[[ slug ]]/api run dev",
+    "build": "pnpm -r run build",
+    "test": "vitest run",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "lint:deps": "depcruise --config .dependency-cruiser.cjs packages apps",
+    "lint:knip": "knip",
+    "lint:versions": "node scripts/check-versions.mjs",
+    "check": "pnpm lint:versions && pnpm build && pnpm lint && pnpm lint:deps && pnpm lint:knip && pnpm test"[% if hosting == 'vps-ansible' %],
+    "ansible": "./scripts/run-ansible.sh"[% endif %]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^25.5.0",
+    "dependency-cruiser": "^17.3.10",
+    "knip": "^6.38.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.7"
+  }
+}
